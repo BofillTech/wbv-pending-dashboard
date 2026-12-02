@@ -47,6 +47,7 @@
   .err{color:var(--red);font-size:13px;min-height:18px}
   #status{color:var(--muted);font-size:13px}
 </style>
+<script src="wbv-auth.js"></script>
 </head>
 <body>
   <!-- Simple access gate. NOTE: this is convenience only, not real security.
@@ -99,16 +100,22 @@
   // Publishable "anon" key. Safe to expose only because the anon role is
   // restricted in the warehouse to just the rpt_pending_aging view.
   const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im95eHloeHV6dWZpZHhmZGN3c3pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MzEwODYsImV4cCI6MjA5ODQwNzA4Nn0.-ZY7wFR2pdt3S9wzIoiOWkMCF9wDzTdIuEq_5KOsfMQ";
-  const ACCESS_CODE = "wbv2026"; // change this
+  // Supabase Auth (see wbv-auth.js). Email is a fixed, non-secret constant; the typed access code is the password.
+  WBVAuth.init({url:SUPABASE_URL,anon:ANON,email:'reports-viewer@bofilltech.com',scope:'reports'});
+  const ACCESS_CODE = "wbv2026"; // TRANSITION-FALLBACK: remove in the revoke step (the real gate is the Supabase sign-in)
   const AUTO_REFRESH_MS = 5 * 60 * 1000; // re-pull every 5 min while open
   // -------------------------------------------------------------------------
 
-  function tryGate(){
+  async function tryGate(){
     const v = document.getElementById('code').value.trim();
-    if(v === ACCESS_CODE){ document.getElementById('gate').style.display='none'; load(); }
+    // Real gate = Supabase sign-in. 2nd argument = TRANSITION-FALLBACK (old in-page code): remove in the revoke step.
+    const how = await WBVAuth.unlock(v, ACCESS_CODE);
+    if(how){ document.getElementById('gate').style.display='none'; load(); }
     else { document.getElementById('gateErr').textContent = 'Incorrect code'; }
   }
   document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter')tryGate();});
+  // Already signed in on this browser: skip the gate.
+  window.addEventListener('DOMContentLoaded',()=>{ if(WBVAuth.hasSession()){ document.getElementById('gate').style.display='none'; load(); } });
 
   const money = n => (n==null?'—':'$'+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}));
   const dateOnly = s => s? new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : '—';
@@ -121,7 +128,7 @@
     const st = document.getElementById('status');
     st.textContent = 'Loading…';
     try{
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpt_pending_aging?select=*`,{
+      const res = await WBVAuth.fetch(`${SUPABASE_URL}/rest/v1/rpt_pending_aging?select=*`,{
         headers:{ apikey:ANON, Authorization:`Bearer ${ANON}`, 'Accept-Profile':'wbv' }
       });
       if(!res.ok) throw new Error('HTTP '+res.status+' '+(await res.text()));
