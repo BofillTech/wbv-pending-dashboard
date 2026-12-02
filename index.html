@@ -102,14 +102,12 @@
   const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im95eHloeHV6dWZpZHhmZGN3c3pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MzEwODYsImV4cCI6MjA5ODQwNzA4Nn0.-ZY7wFR2pdt3S9wzIoiOWkMCF9wDzTdIuEq_5KOsfMQ";
   // Supabase Auth (see wbv-auth.js). Email is a fixed, non-secret constant; the typed access code is the password.
   WBVAuth.init({url:SUPABASE_URL,anon:ANON,email:'reports-viewer@bofilltech.com',scope:'reports'});
-  const ACCESS_CODE = "wbv2026"; // TRANSITION-FALLBACK: remove in the revoke step (the real gate is the Supabase sign-in)
   const AUTO_REFRESH_MS = 5 * 60 * 1000; // re-pull every 5 min while open
   // -------------------------------------------------------------------------
 
   async function tryGate(){
     const v = document.getElementById('code').value.trim();
-    // Real gate = Supabase sign-in. 2nd argument = TRANSITION-FALLBACK (old in-page code): remove in the revoke step.
-    const how = await WBVAuth.unlock(v, ACCESS_CODE);
+    const how = await WBVAuth.unlock(v);
     if(how){ document.getElementById('gate').style.display='none'; load(); }
     else { document.getElementById('gateErr').textContent = 'Incorrect code'; }
   }
@@ -129,7 +127,7 @@
     st.textContent = 'Loading…';
     try{
       const res = await WBVAuth.fetch(`${SUPABASE_URL}/rest/v1/rpt_pending_aging?select=*`,{
-        headers:{ apikey:ANON, Authorization:`Bearer ${ANON}`, 'Accept-Profile':'wbv' }
+        headers:{ apikey:ANON, 'Accept-Profile':'wbv' }
       });
       if(!res.ok) throw new Error('HTTP '+res.status+' '+(await res.text()));
       const rows = await res.json();
